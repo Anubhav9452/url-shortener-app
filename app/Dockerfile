@@ -1,18 +1,21 @@
 FROM python:3.12-slim
 
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1
+
 WORKDIR /app
 
-# Copy only requirements first, so Docker can cache the install layer
+# Install dependencies first so Docker can cache this layer
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Now copy the code (changes often, so it goes after the install)
+# Application code changes often, so it goes after the install
 COPY app.py .
 
-# TODO A: create a non-root user and switch to it
-RUN useradd -m --create-home appuser
-USER appuser
-# TODO B: document the port the app listens on
+# Run as a non-root user with a fixed numeric UID (required for runAsNonRoot in Kubernetes)
+RUN useradd --create-home --uid 10001 appuser
+USER 10001
+
 EXPOSE 8080
-# TODO C: start the app with gunicorn
-CMD ["gunicorn", "--bind", "0.0.0.0:8080", "app:app"]
+
+CMD ["gunicorn", "--bind", "0.0.0.0:8080", "--workers", "2", "--access-logfile", "-", "app:app"]
